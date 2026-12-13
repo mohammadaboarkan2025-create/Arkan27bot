@@ -66,4 +66,5 @@ if __name__ == "__main__":
     app.add_handler(CommandHandler("audio", audio))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, auto))
+       asyncio.set_event_loop(asyncio.new_event_loop())
     app.run_polling()
