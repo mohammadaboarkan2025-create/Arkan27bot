@@ -9,6 +9,9 @@ import google.generativeai as genai
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 
+if not TOKEN or not GEMINI_KEY:
+    raise ValueError("تأكد من ضبط TELEGRAM_BOT_TOKEN و GEMINI_API_KEY في متغيرات البيئة.")
+
 genai.configure(api_key=GEMINI_KEY)
 
 SYSTEM_INSTRUCTION = (
@@ -33,7 +36,7 @@ def home():
 
 def run_flask():
     port = int(os.environ.get("PORT", 10000))
-    app_flask.run(host="0.0.0.0", port=port)
+    app_flask.run(host="0.0.0.0", port=port, use_reloader=False)
 
 def get_chat_session(chat_id: int):
     if chat_id not in chat_sessions:
@@ -41,6 +44,8 @@ def get_chat_session(chat_id: int):
     return chat_sessions[chat_id]
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message:
+        return
     chat_id = update.effective_chat.id
     # إعادة تهيئة جلسة جديدة عند /start
     chat_sessions[chat_id] = model.start_chat(history=[])
@@ -56,18 +61,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         chat = get_chat_session(chat_id)
         response = chat.send_message(user_text)
-        await update.message.reply_text(response.text)
+        reply_text = response.text or "ما قدرت أطلع رد هلق، جرب كمان مرة."
+        await update.message.reply_text(reply_text)
     except Exception as e:
         print(f"GEMINI ERROR: {e}")
         await update.message.reply_text("صار عندي مشكلة صغيرة، جرب كمان مرة.")
 
 def main():
     threading.Thread(target=run_flask, daemon=True).start()
-    asyncio.set_event_loop(asyncio.new_event_loop())
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    app.run_polling()
+    app.run_polling(drop_pending_updates=True)
 
 if __name__ == "__main__":
     main()
