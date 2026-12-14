@@ -28,7 +28,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
     try:
-        response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
+        prompt = (
+            "أنت مساعد ذكي ترد بالعامية الفلسطينية وبشكل ودود ومختصر. "
+            "اسمك أركان، لكن لا تذكر اسمك أو تكرره في ردودك إلا إذا سألك المستخدم مباشرة عن اسمك. "
+            f"رسالة المستخدم: {user_text}"
+        )
+        response = model.generate_content(prompt)
         await update.message.reply_text(response.text)
     except Exception as e:
         print(f"GEMINI ERROR: {e}")
