@@ -1,51 +1,31 @@
-import html
 import os
 import urllib.parse
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
 
-TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
+TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 
 
-def build_search_links(query: str) -> str:
-    encoded = urllib.parse.quote(query)
-    safe_query = html.escape(query)
-    yt_url = f"https://www.youtube.com/results?search_query={encoded}"
-    anghami_url = f"https://play.anghami.com/search/{encoded}"
-    sc_url = f"https://soundcloud.com/search?q={encoded}"
-
+def make_links(song: str) -> str:
+    q = urllib.parse.quote(song)
+    yt = f"https://www.youtube.com/results?search_query={q}"
+    anghami = f"https://play.anghami.com/search/{q}"
+    sc = f"https://soundcloud.com/search?q={q}"
     return (
-        f"نتائج البحث عن: <b>{safe_query}</b>\n\n"
-        f"• <a href=\"{yt_url}\">بحث في يوتيوب</a>\n"
-        f"• <a href=\"{anghami_url}\">بحث في أنغامي</a>\n"
-        f"• <a href=\"{sc_url}\">بحث في ساوند كلاود</a>"
+        f"نتائج البحث عن: {song}\n\n"
+        f"يوتيوب:\n{yt}\n\n"
+        f"أنغامي:\n{anghami}\n\n"
+        f"ساوند كلاود:\n{sc}"
     )
 
 
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not update.message.text:
         return
 
-    text = update.message.text.strip()
-    prefix = "سمعني"
-
-    if text == prefix:
-        await update.message.reply_text("اكتب اسم الأغنية بعد كلمة (سمعني)، مثال: سمعني موطني")
+    msg = update.message.text.strip()
+    if msg == "سمعني":
+        await update.message.reply_text("اكتب اسم الأغنية بعد كلمة سمعني، مثال: سمعني موطني")
         return
 
-    if text.startswith(prefix):
-        song_name = text[len(prefix):].strip()
-        if not song_name:
-            await update.message.reply_text("اكتب اسم الأغنية بعد كلمة (سمعني).")
-            return
-
-        reply_text = build_search_links(song_name)
-        await update.message.reply_text(reply_text, parse_mode="HTML", disable_web_page_preview=True)
-
-
-def main() -> None:
-    if not TOKEN:
-        raise ValueError("متغير البيئة BOT_TOKEN غير مضبوط أو فارغ.")
-
-    app = ApplicationBuilder().token(TOKEN).build()
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND
+    if msg.startswith("سمعني"):
