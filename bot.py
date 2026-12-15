@@ -12,36 +12,34 @@ GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 genai.configure(api_key=GEMINI_KEY)
 model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
-app_flask = Flask(name)
+app_flask = Flask(__name__)
 
 @app_flask.route("/")
 def home():
-return "Bot is running"
+    return "Bot is running"
 
 def run_flask():
-port = int(os.environ.get("PORT", 10000))
-app_flask.run(host="0.0.0.0", port=port)
+    port = int(os.environ.get("PORT", 10000))
+    app_flask.run(host="0.0.0.0", port=port)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
+    await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-user_text = update.message.text
-try:
-response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
-await update.message.reply_text(response.text)
-except Exception as e:
-print(f"GEMINI ERROR: {e}")
-await update.message.reply_text("صار عندي مشكلة صغيرة، جرب كمان مرة.")
+    user_text = update.message.text
+    try:
+        response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
+        await update.message.reply_text(response.text)
+    except Exception as e:
+        print(f"GEMINI ERROR: {e}")
+        await update.message.reply_text("صار عندي مشكلة صغيرة، جرب كمان مرة.")
 
 def main():
-threading.Thread(target=run_flask, daemon=True).start()
-asyncio.set_event_loop(asyncio.new_event_loop())
-app = ApplicationBuilder().token(TOKEN).build()
-app.add_handler(CommandHandler("start", start))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-app.run_polling()
+    threading.Thread(target=run_flask, daemon=True).start()
+    app = ApplicationBuilder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    app.run_polling()
 
-if name == "main":
-main()
-
+if __name__ == "__main__":
+    main()
