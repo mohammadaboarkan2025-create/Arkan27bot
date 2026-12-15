@@ -26,10 +26,64 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_text = update.message.text
+    user_text = update.message.text or ""
+    chat_type = update.effective_chat.type
+
+    # بالمجموعات: ما يرد الا اذا تمت الإشارة إليه أو انذكر اسمه
+    if chat_type in ["group", "supergroup"]:
+        text_lower = user_text.lower()
+        bot_username = (context.bot.username or "").lower()
+        names = ["اركان", "أركان", "ركان", "arkan"]
+
+        mentioned = False
+        # 1. منشن @
+        if bot_username and f"@{bot_username}" in text_lower:
+            mentioned = True
+        # 2. ذكر الاسم بالرسالة
+        if any(name in text_lower for name in names):
+            mentioned = True
+        # 3. رد على رسالة أركان
+        if update.message.reply_to_message and update.message.reply_to_message.from_user.id == context.bot.id:
+            mentioned = True
+
+        if not mentioned:
+            return
+
     try:
-        response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
-        await update.message.reply_text(response.text)
+        # 1. جيب ذاكرة الحوار، اذا مش موجودة اعمل وحدة جديدة
+        if "history" not in context.user_data:
+            context.user_data["history"] = []
+
+        history = context.user_data["history"]
+
+        # 2. ضيف رسالة المستخدم الجديدة للذاكرة
+        history.append(f"المستخدم: {user_text}")
+
+        # 3. خلي الذاكرة آخر 30 رسالة منك + 30 رد من أركان = 60 سطر
+        if len(history) > 60:
+            history = history[-60:]
+            context.user_data["history"] = history
+
+        # 4. ابني الحوار كامل
+        conversation = "\n".join(history)
+
+        prompt = f"""أنت أركان، بتحكي بالعامية الفلسطينية، ودود ومختصر.
+ممنوع تعرف عن حالك أو ترحب من جديد بكل رسالة، انت بتعرف عن حالك مرة وحدة بس بأول محادثة.
+كمل الحوار بناءً على اللي انحكى قبل، وطور الردود بناءً عليه، وما تعيد نفس الكلام.
+
+هذا هو الحوار لحد هسا:
+{conversation}
+
+رد على آخر رسالة من المستخدم:"""
+
+        response = model.generate_content(prompt)
+        reply = response.text
+
+        # 5. ضيف رد أركان للذاكرة عشان يتذكره المرة الجاي
+        history.append(f"أركان: {reply}")
+        context.user_data["history"] = history
+
+        await update.message.reply_text(reply)
     except Exception as e:
         print(f"GEMINI ERROR: {e}")
         await update.message.reply_text("صار عندي مشكلة صغيرة، جرب كمان مرة.")
