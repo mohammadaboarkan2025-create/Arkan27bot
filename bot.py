@@ -1,31 +1,47 @@
 import os
-import urllib.parse
+import asyncio
+import threading
+from flask import Flask
 from telegram import Update
-from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
+import google.generativeai as genai
 
-TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 
+genai.configure(api_key=GEMINI_KEY)
+model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
-def make_links(song: str) -> str:
-    q = urllib.parse.quote(song)
-    yt = f"https://www.youtube.com/results?search_query={q}"
-    anghami = f"https://play.anghami.com/search/{q}"
-    sc = f"https://soundcloud.com/search?q={q}"
-    return (
-        f"نتائج البحث عن: {song}\n\n"
-        f"يوتيوب:\n{yt}\n\n"
-        f"أنغامي:\n{anghami}\n\n"
-        f"ساوند كلاود:\n{sc}"
-    )
+app_flask = Flask(name)
 
+@app_flask.route("/")
+def home():
+return "Bot is running"
 
-async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.message or not update.message.text:
-        return
+def run_flask():
+port = int(os.environ.get("PORT", 10000))
+app_flask.run(host="0.0.0.0", port=port)
 
-    msg = update.message.text.strip()
-    if msg == "سمعني":
-        await update.message.reply_text("اكتب اسم الأغنية بعد كلمة سمعني، مثال: سمعني موطني")
-        return
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
-    if msg.startswith("سمعني"):
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+user_text = update.message.text
+try:
+response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
+await update.message.reply_text(response.text)
+except Exception as e:
+print(f"GEMINI ERROR: {e}")
+await update.message.reply_text("صار عندي مشكلة صغيرة، جرب كمان مرة.")
+
+def main():
+threading.Thread(target=run_flask, daemon=True).start()
+asyncio.set_event_loop(asyncio.new_event_loop())
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+app.run_polling()
+
+if name == "main":
+main()
+
