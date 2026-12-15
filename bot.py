@@ -23,6 +23,9 @@ def run_flask():
     app_flask.run(host="0.0.0.0", port=port)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # تصفير الذاكرة لما تبدأ من جديد + الترحيب مرة وحدة هون بس
+    context.user_data["history"] = []
+    context.user_data["history"].append("أركان: أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -34,55 +37,44 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text_lower = user_text.lower()
         bot_username = (context.bot.username or "").lower()
         names = ["اركان", "أركان", "ركان", "arkan"]
-
         mentioned = False
-        # 1. منشن @
         if bot_username and f"@{bot_username}" in text_lower:
             mentioned = True
-        # 2. ذكر الاسم بالرسالة
         if any(name in text_lower for name in names):
             mentioned = True
-        # 3. رد على رسالة أركان
         if update.message.reply_to_message and update.message.reply_to_message.from_user.id == context.bot.id:
             mentioned = True
-
         if not mentioned:
             return
 
     try:
-        # 1. جيب ذاكرة الحوار، اذا مش موجودة اعمل وحدة جديدة
         if "history" not in context.user_data:
             context.user_data["history"] = []
-
         history = context.user_data["history"]
-
-        # 2. ضيف رسالة المستخدم الجديدة للذاكرة
         history.append(f"المستخدم: {user_text}")
-
-        # 3. خلي الذاكرة آخر 30 رسالة منك + 30 رد من أركان = 60 سطر
         if len(history) > 60:
             history = history[-60:]
             context.user_data["history"] = history
 
-        # 4. ابني الحوار كامل
         conversation = "\n".join(history)
 
         prompt = f"""أنت أركان، بتحكي بالعامية الفلسطينية، ودود ومختصر.
-ممنوع تعرف عن حالك أو ترحب من جديد بكل رسالة، انت بتعرف عن حالك مرة وحدة بس بأول محادثة.
-كمل الحوار بناءً على اللي انحكى قبل، وطور الردود بناءً عليه، وما تعيد نفس الكلام.
+
+قوانين صارمة، ممنوع تكسرها أبداً:
+1. ممنوع منعاً باتاً تبدأ ردك بـ "أهلا فيك" أو "أنا أركان" أو "أنا مساعدك الذكي" أو "كيف بقدر أساعدك" أو "شو بقدر أساعدك اليوم".
+2. انت عرفت عن حالك مرة وحدة بأول المحادثة، وخلص. بعد هيك انت بتكمل الحوار مباشرة بدون أي ترحيب أو تعريف.
+3. ممنوع تعيد نفس الرد مرتين. كل رد لازم يكون جديد ومبني على آخر رسالة.
+4. اذا المستخدم قال "كيفك" رد "تمام" وكمل، بدون ما تعرف عن حالك.
 
 هذا هو الحوار لحد هسا:
 {conversation}
 
-رد على آخر رسالة من المستخدم:"""
+رد على آخر رسالة من المستخدم مباشرة، بدون ترحيب وبدون تعريف بنفسك:"""
 
         response = model.generate_content(prompt)
         reply = response.text
-
-        # 5. ضيف رد أركان للذاكرة عشان يتذكره المرة الجاي
         history.append(f"أركان: {reply}")
         context.user_data["history"] = history
-
         await update.message.reply_text(reply)
     except Exception as e:
         print(f"GEMINI ERROR: {e}")
