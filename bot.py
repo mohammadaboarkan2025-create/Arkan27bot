@@ -2,7 +2,10 @@ import os
 import asyncio
 import threading
 import urllib.parse
+import tempfile
+import shutil
 import requests
+import yt_dlp
 from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
@@ -31,22 +34,67 @@ def make_links(song: str) -> str:
     sc = f"https://soundcloud.com/search?q={q}"
     return f"لقيتلك: {song} 🎵\n\nيوتيوب:\n{yt}\n\nأنغامي:\n{anghami}\n\nساوند كلاود:\n{sc}"
 
-def get_preview(song: str):
+def download_song_sync(song: str, temp_dir: str):
+    """
+    يبحث عن الأغنية ويحملها كملف صوتي داخل temp_dir.
+    يرجع (مسار_الملف, عنوان_الأغنية, اسم_القناة_أو_الفنان) أو (None, None, None).
+    """
+    out_template = os.path.join(temp_dir, "%(title).80s.%(ext)s")
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+
+    ydl_opts = {
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "outtmpl": out_template,
+        "socket_timeout": 20,
+    }
+
+    if has_ffmpeg:
+        ydl_opts["postprocessors"] = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "mp3",
+                "preferredquality": "192",
+            }
+        ]
+
     try:
-        r = requests.get("https://itunes.apple.com/search", params={"term": song, "media": "music", "limit": 1}, timeout=10)
-        data = r.json()
-        if data.get("results"):
-            item = data["results"][0]
-            return item.get("previewUrl"), item.get("trackName"), item.get("artistName")
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{song}", download=True)
+            if not info:
+                return None, None, None
+
+            entry = info["entries"][0] if "entries" in info and info["entries"] else info
+            title = entry.get("track") or entry.get("title") or song
+            artist = entry.get("artist") or entry.get("uploader") or "غير معروف"
+
+            # البحث عن الملف المحمّل داخل المجلد المؤقت
+            files = [
+                os.path.join(temp_dir, f)
+                for f in os.listdir(temp_dir)
+                if os.path.isfile(os.path.join(temp_dir, f))
+            ]
+            if not files:
+                return None, None, None
+
+            # تفضيل ملف mp3 إن وُجد
+            mp3_files = [f for f in files if f.lower().endswith(".mp3")]
+            file_path = mp3_files[0] if mp3_files else files[0]
+            return file_path, title, artist
+
     except Exception as e:
-        print(f"ITUNES ERROR: {e}")
-    return None, None, None
+        print(f"DOWNLOAD ERROR: {e}")
+        return None, None, None
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("أهلاً فيك! أنا أركان 😊\nاكتب أي اشي وبحكي معك، أو اكتب: سمعني + اسم الأغنية")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
+    if not user_text:
+        return
 
     if user_text.strip().startswith("سمعني"):
         song = user_text.strip()[len("سمعني"):].strip()
@@ -54,17 +102,39 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("اكتب اسم الأغنية بعد كلمة سمعني، مثال: سمعني موطني")
             return
 
-        await update.message.reply_text("بدورلك عليها... 🎵")
-        preview_url, track, artist = get_preview(song)
+        status_msg = await update.message.reply_text("عم بحمّلك الأغنية... ⏳🎵")
+        temp_dir = tempfile.mkdtemp(prefix="song_")
 
-        if preview_url:
-            try:
-                await update.message.reply_audio(audio=preview_url, title=track, performer=artist, caption=f"🎵 {track} - {artist}")
-            except Exception as e:
-                print(f"AUDIO ERROR: {e}")
-                await update.message.reply_text(make_links(song), disable_web_page_preview=True)
-        else:
+        try:
+            # تشغيل التحميل في Thread منفصل حتى لا يعلّق البوت
+            file_path, title, artist = await asyncio.to_thread(download_song_sync, song, temp_dir)
+
+            if file_path and os.path.exists(file_path):
+                size_mb = os.path.getsize(file_path) / (1024 * 1024)
+                if size_mb > 49:
+                    await status_msg.edit_text("حجم الأغنية كبير شوي على تلغرام، هاي روابطها:\n\n" + make_links(song), disable_web_page_preview=True)
+                    return
+
+                with open(file_path, "rb") as audio_file:
+                    await update.message.reply_audio(
+                        audio=audio_file,
+                        title=title,
+                        performer=artist,
+                        caption=f"🎵 {title} - {artist}"
+                    )
+                try:
+                    await status_msg.delete()
+                except Exception:
+                    pass
+            else:
+                await status_msg.edit_text(make_links(song), disable_web_page_preview=True)
+
+        except Exception as e:
+            print(f"SEND AUDIO ERROR: {e}")
             await update.message.reply_text(make_links(song), disable_web_page_preview=True)
+        finally:
+            # تنظيف الملفات المؤقتة دائماً
+            shutil.rmtree(temp_dir, ignore_errors=True)
         return
 
     try:
