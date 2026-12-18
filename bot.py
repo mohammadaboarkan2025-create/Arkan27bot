@@ -1,6 +1,7 @@
 import os
 import asyncio
 import threading
+import urllib.parse
 from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
@@ -22,11 +23,27 @@ def run_flask():
     port = int(os.environ.get("PORT", 10000))
     app_flask.run(host="0.0.0.0", port=port)
 
+def make_links(song: str) -> str:
+    q = urllib.parse.quote(song)
+    yt = f"https://www.youtube.com/results?search_query={q}"
+    anghami = f"https://play.anghami.com/search/{q}"
+    sc = f"https://soundcloud.com/search?q={q}"
+    return f"لقيتلك: {song} 🎵\n\nيوتيوب:\n{yt}\n\nأنغامي:\n{anghami}\n\nساوند كلاود:\n{sc}"
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
+    # بس هاد الجزء الجديد
+    if user_text.strip().startswith("سمعني"):
+        song = user_text.strip()[len("سمعني"):].strip()
+        if not song:
+            await update.message.reply_text("اكتب اسم الأغنية بعد كلمة سمعني، مثال: سمعني موطني")
+            return
+        await update.message.reply_text(make_links(song), disable_web_page_preview=True)
+        return
+
     try:
         response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
         await update.message.reply_text(response.text)
@@ -36,6 +53,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def main():
     threading.Thread(target=run_flask, daemon=True).start()
+    asyncio.set_event_loop(asyncio.new_event_loop())
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
