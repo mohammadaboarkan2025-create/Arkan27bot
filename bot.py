@@ -30,12 +30,30 @@ def make_links(song: str) -> str:
     sc = f"https://soundcloud.com/search?q={q}"
     return f"لقيتلك: {song} 🎵\n\nيوتيوب:\n{yt}\n\nأنغامي:\n{anghami}\n\nساوند كلاود:\n{sc}"
 
+# ذاكرة المحادثات - لكل شات لحاله
+chats = {}
+
+def get_chat(chat_id):
+    if chat_id not in chats:
+        chats[chat_id] = model.start_chat(history=[
+            {
+                "role": "user",
+                "parts": ["أنت أركان، صاحب ودود بيحكي بالعامية الفلسطينية، رد مختصر وطبيعي زي الواتساب. مهم جداً: لا تعرف عن نفسك أبداً ولا تقول 'أنا أركان' إلا إذا سألك المستخدم مين أنت. كمل الحوار بشكل طبيعي بدون مقدمات."]
+            },
+            {
+                "role": "model",
+                "parts": ["تمام فهمت، رح أحكي طبيعي بدون ما أعرف عن حالي كل مرة."]
+            }
+        ])
+    return chats[chat_id]
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # لما يعمل /start من أول وجديد، بنصفر ذاكرته عشان يبدأ صح
+    chats.pop(update.effective_chat.id, None)
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
-    # بس هاد الجزء الجديد
     if user_text.strip().startswith("سمعني"):
         song = user_text.strip()[len("سمعني"):].strip()
         if not song:
@@ -45,7 +63,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     try:
-        response = model.generate_content(f"أنت مساعد ذكي اسمه أركان، رد بالعامية الفلسطينية وبشكل ودود ومختصر. رسالة المستخدم: {user_text}")
+        chat = get_chat(update.effective_chat.id)
+        response = chat.send_message(user_text)
         await update.message.reply_text(response.text)
     except Exception as e:
         print(f"GEMINI ERROR: {e}")
