@@ -47,42 +47,13 @@ def get_chat(chat_id):
         ])
     return chats[chat_id]
 
-# ===== التحديث الجديد بس هون =====
-def is_called(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> bool:
-    # 1. إذا حدا رد على رسالة البوت نفسها
-    if update.message.reply_to_message and update.message.reply_to_message.from_user.is_bot:
-        return True
-
-    low = text.lower()
-    # توحيد الهمزات عشان أركان = اركان
-    norm = low.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
-
-    # 2. إذا انذكر اسمه بالعربي أو بالانجليزي
-    if "اركان" in norm or "ركان" in norm or "arkan" in low:
-        return True
-
-    # 3. إذا انعملله منشن @
-    try:
-        bot_username = context.bot.username
-        if bot_username and f"@{bot_username.lower()}" in low:
-            return True
-    except:
-        pass
-
-    return False
-# ================================
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # لما يعمل /start من أول وجديد، بنصفر ذاكرته عشان يبدأ صح
     chats.pop(update.effective_chat.id, None)
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
-
-    # إذا ما نادوه باسمه، ما يرد أبداً
-    if not is_called(update, context, user_text):
-        return
-
     if user_text.strip().startswith("سمعني"):
         song = user_text.strip()[len("سمعني"):].strip()
         if not song:
