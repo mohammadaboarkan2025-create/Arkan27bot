@@ -1,7 +1,6 @@
 import os
 import asyncio
 import threading
-import urllib.parse
 from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
@@ -22,13 +21,6 @@ def home():
 def run_flask():
     port = int(os.environ.get("PORT", 10000))
     app_flask.run(host="0.0.0.0", port=port)
-
-def make_links(song: str) -> str:
-    q = urllib.parse.quote(song)
-    yt = f"https://www.youtube.com/results?search_query={q}"
-    anghami = f"https://play.anghami.com/search/{q}"
-    sc = f"https://soundcloud.com/search?q={q}"
-    return f"لقيتلك: {song} 🎵\n\nيوتيوب:\n{yt}\n\nأنغامي:\n{anghami}\n\nساوند كلاود:\n{sc}"
 
 # ذاكرة المحادثات - لكل شات لحاله
 chats = {}
@@ -54,13 +46,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
-    if user_text.strip().startswith("سمعني"):
-        song = user_text.strip()[len("سمعني"):].strip()
-        if not song:
-            await update.message.reply_text("اكتب اسم الأغنية بعد كلمة سمعني، مثال: سمعني موطني")
-            return
-        await update.message.reply_text(make_links(song), disable_web_page_preview=True)
-        return
 
     try:
         chat = get_chat(update.effective_chat.id)
