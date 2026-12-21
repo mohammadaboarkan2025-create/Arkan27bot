@@ -9,6 +9,7 @@ import google.generativeai as genai
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 
+
 genai.configure(api_key=GEMINI_KEY)
 model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
