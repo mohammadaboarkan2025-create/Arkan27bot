@@ -1,3 +1,4 @@
+import os
 import asyncio
 import logging
 import threading
@@ -114,7 +115,7 @@ async def keep_typing(chat):
 
 
 async def read_media(msg):
-[٢٩‏/١٢، ٨:٤١ ص] ليلى AI: """بترجع (أجزاء الرسالة لـ Gemini, ملاحظة للذاكرة) أو None لو الملف كبير."""
+    """بترجع (أجزاء الرسالة لـ Gemini, ملاحظة للذاكرة) أو None لو الملف كبير."""
     caption = msg.caption or ""
 
     if msg.voice:
@@ -212,7 +213,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for i in range(0, len(reply), 2000):     # تلغرام إله حد لطول الرسالة
                 await msg.reply_text(reply[i:i + 2000])
         except errors.APIError as e:
-[٢٩‏/١٢، ٨:٤١ ص] ليلى AI: log.error("GEMINI ERROR %s: %s", e.code, e.message)
+            log.error("GEMINI ERROR %s: %s", e.code, e.message)
             if e.code == 429:
                 await msg.reply_text("في ضغط عليّ شوي 😮‍💨 جرب بعد دقيقة")
             else:
