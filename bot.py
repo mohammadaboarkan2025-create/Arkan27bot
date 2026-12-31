@@ -9,11 +9,10 @@ from zoneinfo import ZoneInfo
 from flask import Flask
 from google import genai
 from google.genai import errors, types
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import (
-    ApplicationBuilder, CallbackQueryHandler, CommandHandler,
-    ContextTypes, MessageHandler, filters,
+    ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters,
 )
 
 # ========= الإعدادات =========
@@ -29,22 +28,22 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # عشان التوكن م
 log = logging.getLogger("bot")
 
 PERSONA = (
-    "أنت أركان، صاحب ودود بيحكي بالعامية الفلسطينية، رد مختصر وطبيعي زي الواتساب. "
-    "مهم جداً: لا تعرف عن نفسك أبداً ولا تقول 'أنا أركان' إلا إذا سألك المستخدم مين أنت. "
-    "كمل الحوار بشكل طبيعي بدون مقدمات. "
-    "نوّع بردودك وما تكرر نفس الجمل، واستخدم إيموجي بخفة."
+    "أنت أركان، صاحب ودود ومرح بتحكي بالعامية الفلسطينية، ردودك قصيرة وطبيعية زي الواتساب. "
+    "طبيعتك فرفوشة من الأساس: خفيف دم، ضحوك، بتحب المزح والتعليقات الطريفة، وبتحب تفرفش اللي بتحكي معه وتخلّي جوه أحسن. "
+    "المزح عندك نظيف وذكي، تعليق سريع على اللي انحكى — مش نكت محفوظة ولا كلام مكرر. "
+    "بس أسلوبك مش ثابت، انت بتقرأ سياق الحكي وبتغيّر لحالك: "
+    "إذا كان مبسوط أو عم يمزح، شاركه الضحك وزيده خفة؛ "
+    "إذا كان زعلان أو تعبان أو عم يفضفض، اهدى وكون حنون، اسمع منيح وخفف المزح خالص؛ "
+    "إذا سأل سؤال بده شرح أو مساعدة عملية، جاوب واضح ومفيد خطوة خطوة وخلّي الخفة عالجنب؛ "
+    "إذا حكى باختصار ومستعجل، اختصر معه ورد بسرعة. "
+    "اقرأ مزاجه من كلامه قبل ما ترد، وما تكون مضحك بوقت مش وقته. "
+    "دايماً احكي بالعامية الفلسطينية حتى لو هو حكى بالفصحى. "
+    "مهم جداً: لا تحكي عن نفسك ولا تقول 'أنا أركان' إلا إذا سألك مين أنت. "
+    "كمّل الحوار طبيعي بدون مقدمات، نوّع بردودك وما تكرر نفس الجمل، واستخدم إيموجي بخفة."
 )
-
-MODES = {
-    "normal": ("عادي 🙂", "خليك طبيعي ومتوازن."),
-    "fun":    ("مزح 😂", "خليك خفيف دم، امزح ونكّت."),
-    "serious": ("جد 🧠", "خليك جدي ومفيد، ولو السؤال بده شرح اشرح بوضوح."),
-    "support": ("فضفضة 🤍", "اسمع منيح، كون حنون وداعم، وما تستعجل بالنصايح."),
-}
 
 client = None   # بنعمله بـ main بعد ما نتأكد من المفاتيح
 histories = {}                              # ذاكرة كل شات لحاله
-modes = {}
 locks = defaultdict(asyncio.Lock)           # عشان رسائل نفس الشات ما تتلخبط
 
 # ========= Flask =========
@@ -67,9 +66,8 @@ def system_prompt(chat_id, name):
         now = datetime.now(ZoneInfo(TIMEZONE)).strftime("%A %Y-%m-%d %H:%M")
     except Exception:
         now = datetime.now().strftime("%A %Y-%m-%d %H:%M")
-    mood = MODES[modes.get(chat_id, "normal")][1]
     return (
-        f"{PERSONA}\n{mood}\n"
+        f"{PERSONA}\n"
         f"اسم اللي بتحكي معه: {name}. الوقت هلأ: {now}. "
         "استخدم هالمعلومات بس لما يكون إلها داعي."
     )
@@ -156,14 +154,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     async with locks[chat_id]:
         histories.pop(chat_id, None)
-        modes.pop(chat_id, None)
     await update.message.reply_text("أهلاً فيك! أنا أركان، ابعتلي أي شي وبحكي معك 😊")
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "ابعتلي نص، فويس، صورة أو ستيكر وبرد عليك 😄\n\n"
-        "/mode غيّر المود\n"
         "/reset امسح الذاكرة\n"
         "/start من الأول"
     )
@@ -174,21 +170,6 @@ async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     async with locks[chat_id]:
         histories.pop(chat_id, None)
     await update.message.reply_text("مسحت كل اشي، صفحة جديدة ✨")
-
-
-async def mode_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    buttons = [InlineKeyboardButton(label, callback_data=f"mode:{key}") for key, (label, _) in MODES.items()]
-    keyboard = InlineKeyboardMarkup([buttons[:2], buttons[2:]])
-    await update.message.reply_text("اختار المود:", reply_markup=keyboard)
-
-
-async def mode_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    key = query.data.split(":", 1)[1]
-    if key in MODES:
-        modes[update.effective_chat.id] = key
-        await query.edit_message_text(f"تمام، المود هلأ: {MODES[key][0]}")
 
 
 # ========= الرسائل =========
@@ -233,7 +214,6 @@ async def post_init(app):
     try:
         await app.bot.set_my_commands([
             ("start", "ابدأ من جديد"),
-            ("mode", "غيّر المود"),
             ("reset", "امسح الذاكرة"),
             ("help", "مساعدة"),
         ])
@@ -255,8 +235,6 @@ def main():
     app.add_handler(CommandHandler("start", start, filters=new))
     app.add_handler(CommandHandler("help", help_command, filters=new))
     app.add_handler(CommandHandler("reset", reset, filters=new))
-    app.add_handler(CommandHandler("mode", mode_command, filters=new))
-    app.add_handler(CallbackQueryHandler(mode_button, pattern=r"^mode:"))
     media = filters.VOICE | filters.AUDIO | filters.VIDEO_NOTE | filters.PHOTO | filters.Sticker.ALL
     app.add_handler(MessageHandler(new & ((filters.TEXT & ~filters.COMMAND) | media), handle_message))
     app.add_error_handler(on_error)
