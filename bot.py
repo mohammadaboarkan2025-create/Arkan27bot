@@ -50,6 +50,7 @@ locks = defaultdict(asyncio.Lock)           # عشان رسائل نفس الش�
 app_flask = Flask(__name__)
 
 
+
 @app_flask.route("/")
 def home():
     return "Bot is running"
